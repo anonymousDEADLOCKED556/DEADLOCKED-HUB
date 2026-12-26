@@ -1,9 +1,8 @@
 
 --[[
-    DEADLOCKED HUB v2.0
+    DEADLOCKED HUB v2.1
     Made from France ❤️ 🇫🇷
-
-    Client-side Roblox GUI
+    Compact Edition
 ]]
 
 local Players = game:GetService("Players")
@@ -15,7 +14,7 @@ local PlayerGui = Player:WaitForChild("PlayerGui")
 
 -- SETTINGS
 local SCAN_INTERVAL = 0.15
-local TEXT_SIZE = 14
+local TEXT_SIZE = 12
 
 -- CLEAN OLD GUI
 local old = PlayerGui:FindFirstChild("DEADLOCKED_HUB_GUI")
@@ -25,127 +24,129 @@ if old then old:Destroy() end
 local detecting = false
 local minimized = false
 local previous = {}
-local gui
 
 -- GUI
-gui = Instance.new("ScreenGui")
+local gui = Instance.new("ScreenGui")
 gui.Name = "DEADLOCKED_HUB_GUI"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 9999
 gui.Parent = PlayerGui
 
+-- MAIN WINDOW
 local main = Instance.new("Frame")
 main.Name = "Main"
-main.Size = UDim2.fromOffset(310, 430)
-main.Position = UDim2.new(0.5, -155, 0.5, -215)
+main.Size = UDim2.fromOffset(240, 320)
+main.Position = UDim2.new(0.5, -120, 0.5, -160)
 main.BackgroundColor3 = Color3.fromRGB(17, 17, 22)
 main.BorderSizePixel = 0
 main.Parent = gui
 
 local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 10)
+corner.CornerRadius = UDim.new(0, 8)
 corner.Parent = main
 
 local stroke = Instance.new("UIStroke")
 stroke.Color = Color3.fromRGB(180, 35, 45)
-stroke.Thickness = 2
+stroke.Thickness = 1.5
 stroke.Parent = main
 
--- HEADER / DRAG AREA
+-- HEADER
 local header = Instance.new("Frame")
-header.Size = UDim2.new(1, 0, 0, 42)
+header.Size = UDim2.new(1, 0, 0, 34)
 header.BackgroundColor3 = Color3.fromRGB(28, 20, 23)
 header.BorderSizePixel = 0
 header.Parent = main
 
 local headerCorner = Instance.new("UICorner")
-headerCorner.CornerRadius = UDim.new(0, 10)
+headerCorner.CornerRadius = UDim.new(0, 8)
 headerCorner.Parent = header
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -65, 1, 0)
-title.Position = UDim2.fromOffset(12, 0)
+title.Size = UDim2.new(1, -48, 1, 0)
+title.Position = UDim2.fromOffset(9, 0)
 title.BackgroundTransparency = 1
 title.Text = "DEADLOCKED HUB"
-title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextColor3 = Color3.new(1, 1, 1)
 title.Font = Enum.Font.GothamBlack
-title.TextSize = 17
+title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = header
 
+-- MINIMIZE BUTTON
 local minimizeButton = Instance.new("TextButton")
-minimizeButton.Size = UDim2.fromOffset(34, 30)
-minimizeButton.Position = UDim2.new(1, -40, 0, 6)
+minimizeButton.Size = UDim2.fromOffset(26, 24)
+minimizeButton.Position = UDim2.new(1, -30, 0, 5)
 minimizeButton.BackgroundColor3 = Color3.fromRGB(95, 30, 38)
 minimizeButton.Text = "-"
 minimizeButton.TextColor3 = Color3.new(1, 1, 1)
 minimizeButton.Font = Enum.Font.GothamBold
-minimizeButton.TextSize = 22
+minimizeButton.TextSize = 18
 minimizeButton.Parent = header
 
 local minCorner = Instance.new("UICorner")
-minCorner.CornerRadius = UDim.new(0, 6)
+minCorner.CornerRadius = UDim.new(0, 5)
 minCorner.Parent = minimizeButton
 
 -- SUBTITLE
 local subtitle = Instance.new("TextLabel")
-subtitle.Size = UDim2.new(1, -20, 0, 20)
-subtitle.Position = UDim2.fromOffset(10, 48)
+subtitle.Size = UDim2.new(1, -20, 0, 16)
+subtitle.Position = UDim2.fromOffset(10, 38)
 subtitle.BackgroundTransparency = 1
 subtitle.Text = "Made from France ❤️ 🇫🇷"
 subtitle.TextColor3 = Color3.fromRGB(180, 180, 180)
 subtitle.Font = Enum.Font.Gotham
-subtitle.TextSize = 11
+subtitle.TextSize = 10
 subtitle.Parent = main
 
 -- DETECT BUTTON
 local detectButton = Instance.new("TextButton")
-detectButton.Size = UDim2.new(1, -20, 0, 34)
-detectButton.Position = UDim2.fromOffset(10, 76)
+detectButton.Size = UDim2.new(1, -20, 0, 28)
+detectButton.Position = UDim2.fromOffset(10, 60)
 detectButton.BackgroundColor3 = Color3.fromRGB(125, 30, 40)
 detectButton.Text = "DETECT: OFF"
 detectButton.TextColor3 = Color3.new(1, 1, 1)
 detectButton.Font = Enum.Font.GothamBold
-detectButton.TextSize = 14
+detectButton.TextSize = 12
 detectButton.Parent = main
 
 local detectCorner = Instance.new("UICorner")
-detectCorner.CornerRadius = UDim.new(0, 6)
+detectCorner.CornerRadius = UDim.new(0, 5)
 detectCorner.Parent = detectButton
 
--- OUTPUT LABEL
+-- OUTPUT TITLE
 local outputTitle = Instance.new("TextLabel")
-outputTitle.Size = UDim2.new(1, -20, 0, 22)
-outputTitle.Position = UDim2.fromOffset(10, 120)
+outputTitle.Size = UDim2.new(1, -20, 0, 18)
+outputTitle.Position = UDim2.fromOffset(10, 94)
 outputTitle.BackgroundTransparency = 1
 outputTitle.Text = "DETECTED CODE"
 outputTitle.TextColor3 = Color3.fromRGB(235, 65, 75)
 outputTitle.Font = Enum.Font.GothamBlack
-outputTitle.TextSize = 14
+outputTitle.TextSize = 12
 outputTitle.TextXAlignment = Enum.TextXAlignment.Left
 outputTitle.Parent = main
 
--- EDITABLE OUTPUT AREA
+-- OUTPUT FRAME
 local outputFrame = Instance.new("ScrollingFrame")
-outputFrame.Size = UDim2.new(1, -20, 0, 220)
-outputFrame.Position = UDim2.fromOffset(10, 145)
+outputFrame.Size = UDim2.new(1, -20, 0, 145)
+outputFrame.Position = UDim2.fromOffset(10, 116)
 outputFrame.BackgroundColor3 = Color3.fromRGB(27, 27, 33)
 outputFrame.BorderSizePixel = 0
-outputFrame.ScrollBarThickness = 4
-outputFrame.CanvasSize = UDim2.new(0, 0, 0, 220)
+outputFrame.ScrollBarThickness = 3
+outputFrame.CanvasSize = UDim2.fromOffset(0, 145)
 outputFrame.Parent = main
 
 local outputCorner = Instance.new("UICorner")
-outputCorner.CornerRadius = UDim.new(0, 7)
+outputCorner.CornerRadius = UDim.new(0, 6)
 outputCorner.Parent = outputFrame
 
+-- EDITABLE TEXT BOX
 local outputBox = Instance.new("TextBox")
-outputBox.Size = UDim2.new(1, -14, 0, 210)
-outputBox.Position = UDim2.fromOffset(7, 5)
+outputBox.Size = UDim2.new(1, -12, 0, 135)
+outputBox.Position = UDim2.fromOffset(6, 5)
 outputBox.BackgroundTransparency = 1
 outputBox.Text = ""
-outputBox.PlaceholderText = "Detected announcements appear here..."
+outputBox.PlaceholderText = "Detected text appears here..."
 outputBox.PlaceholderColor3 = Color3.fromRGB(130, 130, 140)
 outputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
 outputBox.Font = Enum.Font.GothamBold
@@ -158,37 +159,19 @@ outputBox.MultiLine = true
 outputBox.TextEditable = true
 outputBox.Parent = outputFrame
 
--- UPDATE OUTPUT SIZE
-local function updateOutput()
-    local width = math.max(outputFrame.AbsoluteSize.X - 14, 100)
-
-    local bounds = TextService:GetTextSize(
-        outputBox.Text .. " ",
-        outputBox.TextSize,
-        outputBox.Font,
-        Vector2.new(width, 100000)
-    )
-
-    local height = math.max(210, bounds.Y + 20)
-    outputBox.Size = UDim2.new(1, -14, 0, height)
-    outputFrame.CanvasSize = UDim2.fromOffset(0, height + 10)
-end
-
-outputBox:GetPropertyChangedSignal("Text"):Connect(updateOutput)
-
 -- CLEAR BUTTON
 local clearButton = Instance.new("TextButton")
-clearButton.Size = UDim2.new(1, -20, 0, 32)
-clearButton.Position = UDim2.fromOffset(10, 380)
+clearButton.Size = UDim2.new(1, -20, 0, 28)
+clearButton.Position = UDim2.fromOffset(10, 270)
 clearButton.BackgroundColor3 = Color3.fromRGB(85, 30, 35)
 clearButton.Text = "CLEAR"
 clearButton.TextColor3 = Color3.new(1, 1, 1)
 clearButton.Font = Enum.Font.GothamBold
-clearButton.TextSize = 13
+clearButton.TextSize = 12
 clearButton.Parent = main
 
 local clearCorner = Instance.new("UICorner")
-clearCorner.CornerRadius = UDim.new(0, 6)
+clearCorner.CornerRadius = UDim.new(0, 5)
 clearCorner.Parent = clearButton
 
 clearButton.MouseButton1Click:Connect(function()
@@ -196,11 +179,10 @@ clearButton.MouseButton1Click:Connect(function()
     outputFrame.CanvasPosition = Vector2.zero
 end)
 
--- DRAG WINDOW (PC + MOBILE)
+-- DRAG WINDOW: PC + MOBILE
 local dragging = false
 local dragStart
 local startPosition
-local dragInput
 
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -209,7 +191,6 @@ header.InputBegan:Connect(function(input)
         dragging = true
         dragStart = input.Position
         startPosition = main.Position
-        dragInput = input
 
         input.Changed:Connect(function()
             if input.UserInputState == Enum.UserInputState.End then
@@ -237,13 +218,13 @@ end)
 
 -- MINIMIZE / RESTORE
 local preview = Instance.new("TextLabel")
-preview.Size = UDim2.new(1, -20, 0, 30)
-preview.Position = UDim2.fromOffset(10, 45)
+preview.Size = UDim2.new(1, -20, 0, 18)
+preview.Position = UDim2.fromOffset(10, 36)
 preview.BackgroundTransparency = 1
 preview.Text = ""
 preview.TextColor3 = Color3.new(1, 1, 1)
 preview.Font = Enum.Font.GothamBold
-preview.TextSize = 12
+preview.TextSize = 10
 preview.TextTruncate = Enum.TextTruncate.AtEnd
 preview.TextXAlignment = Enum.TextXAlignment.Left
 preview.Visible = false
@@ -257,13 +238,13 @@ local function setMinimized(value)
     outputTitle.Visible = not value
     outputFrame.Visible = not value
     clearButton.Visible = not value
-
     preview.Visible = value
+
     minimizeButton.Text = value and "+" or "-"
 
     main.Size = value
-        and UDim2.fromOffset(310, 82)
-        or UDim2.fromOffset(310, 430)
+        and UDim2.fromOffset(240, 58)
+        or UDim2.fromOffset(240, 320)
 
     preview.Text = string.sub(outputBox.Text, 1, 100)
 end
@@ -278,15 +259,7 @@ outputBox:GetPropertyChangedSignal("Text"):Connect(function()
     end
 end)
 
--- TEXT DETECTION
-local function isTextObject(obj)
-    return obj:IsA("TextLabel")
-        or obj:IsA("TextButton")
-        or obj:IsA("TextBox")
-end
-
--- Only accept objects whose hierarchy names suggest
--- that they belong to an announcement/notification.
+-- ANNOUNCEMENT DETECTION
 local keywords = {
     "announcement",
     "notification",
@@ -297,6 +270,12 @@ local keywords = {
     "systemmessage",
     "system_message",
 }
+
+local function isTextObject(obj)
+    return obj:IsA("TextLabel")
+        or obj:IsA("TextButton")
+        or obj:IsA("TextBox")
+end
 
 local function isAnnouncement(obj)
     local current = obj
@@ -363,7 +342,7 @@ local function eligible(obj)
         and isInTargetArea(obj)
 end
 
--- APPEND DETECTED TEXT
+-- APPEND TEXT WITHOUT SPACES
 local function appendText(value)
     if not value or value:gsub("%s", "") == "" then
         return
@@ -372,7 +351,20 @@ local function appendText(value)
     outputBox.Text = outputBox.Text .. string.upper(value)
 
     task.defer(function()
-        updateOutput()
+        local width = math.max(outputFrame.AbsoluteSize.X - 14, 100)
+
+        local bounds = TextService:GetTextSize(
+            outputBox.Text .. " ",
+            outputBox.TextSize,
+            outputBox.Font,
+            Vector2.new(width, 100000)
+        )
+
+        local height = math.max(135, bounds.Y + 10)
+
+        outputBox.Size = UDim2.new(1, -12, 0, height)
+        outputFrame.CanvasSize = UDim2.fromOffset(0, height + 10)
+
         outputFrame.CanvasPosition = Vector2.new(
             0,
             math.max(0, outputFrame.AbsoluteCanvasSize.Y - outputFrame.AbsoluteSize.Y)
@@ -391,7 +383,7 @@ local function initializeBaseline()
     end
 end
 
--- SCAN
+-- SCAN FOR NEW TEXT
 local function scan()
     for _, obj in ipairs(PlayerGui:GetDescendants()) do
         if isTextObject(obj) then
@@ -417,6 +409,7 @@ detectButton.MouseButton1Click:Connect(function()
 
     if detecting then
         initializeBaseline()
+
         detectButton.Text = "DETECT: ON"
         detectButton.BackgroundColor3 = Color3.fromRGB(25, 115, 65)
     else
