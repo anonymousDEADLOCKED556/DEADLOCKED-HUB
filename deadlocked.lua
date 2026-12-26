@@ -1,6 +1,6 @@
 
 --[[
-    DEADLOCKED HUB v2.2
+    DEADLOCKED HUB v2.3
     Made from France ❤️ 🇫🇷
     Compact Announcement Edition
 ]]
@@ -16,13 +16,14 @@ local PlayerGui = Player:WaitForChild("PlayerGui")
 local SCAN_INTERVAL = 0.12
 local TEXT_SIZE = 11
 
--- ANNOUNCEMENT DETECTION AREA
--- Horizontal: 30% to 70% of screen
--- Vertical: 12% to 52% of screen
+-- ANNOUNCEMENT AREA
 local AREA_LEFT = 0.30
 local AREA_RIGHT = 0.70
 local AREA_TOP = 0.12
 local AREA_BOTTOM = 0.52
+
+-- DUPLICATE FILTER
+local DUPLICATE_TIME = 15
 
 -- CLEAN OLD GUI
 local old = PlayerGui:FindFirstChild("DEADLOCKED_HUB_GUI")
@@ -32,6 +33,7 @@ if old then old:Destroy() end
 local detecting = false
 local minimized = false
 local previous = {}
+local seen = {}
 
 -- GUI
 local gui = Instance.new("ScreenGui")
@@ -81,7 +83,7 @@ title.TextSize = 12
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = header
 
--- MINIMIZE
+-- MINIMIZE BUTTON
 local minimizeButton = Instance.new("TextButton")
 minimizeButton.Size = UDim2.fromOffset(25, 23)
 minimizeButton.Position = UDim2.new(1, -29, 0, 4)
@@ -167,6 +169,31 @@ outputBox.MultiLine = true
 outputBox.TextEditable = true
 outputBox.Parent = outputFrame
 
+-- RESIZE OUTPUT CONTENT
+local function updateOutput()
+    local width = math.max(outputFrame.AbsoluteSize.X - 14, 80)
+
+    local bounds = TextService:GetTextSize(
+        outputBox.Text .. " ",
+        outputBox.TextSize,
+        outputBox.Font,
+        Vector2.new(width, 100000)
+    )
+
+    local height = math.max(140, bounds.Y + 10)
+
+    outputBox.Size = UDim2.new(1, -12, 0, height)
+    outputFrame.CanvasSize = UDim2.fromOffset(0, height + 10)
+end
+
+outputBox:GetPropertyChangedSignal("Text"):Connect(function()
+    updateOutput()
+
+    if minimized then
+        preview.Text = string.sub(outputBox.Text, 1, 100)
+    end
+end)
+
 -- CLEAR BUTTON
 local clearButton = Instance.new("TextButton")
 clearButton.Size = UDim2.new(1, -16, 0, 25)
@@ -187,7 +214,7 @@ clearButton.MouseButton1Click:Connect(function()
     outputFrame.CanvasPosition = Vector2.zero
 end)
 
--- DRAG WINDOW
+-- DRAG WINDOW: PC + MOBILE
 local dragging = false
 local dragStart
 local startPosition
@@ -261,19 +288,8 @@ minimizeButton.MouseButton1Click:Connect(function()
     setMinimized(not minimized)
 end)
 
-outputBox:GetPropertyChangedSignal("Text"):Connect(function()
-    if minimized then
-        preview.Text = string.sub(outputBox.Text, 1, 100)
-    end
-end)
-
 -- ANNOUNCEMENT DETECTION
 -- Only TextLabels are considered.
--- TextButtons and TextBoxes are excluded.
-
-local function isTextLabel(obj)
-    return obj:IsA("TextLabel")
-end
 
 local function hasInteractiveAncestor(obj)
     local current = obj.Parent
@@ -313,7 +329,6 @@ local function isVisible(obj)
     return true
 end
 
--- CHECK ANNOUNCEMENT ZONE
 local function isInAnnouncementArea(obj)
     local camera = workspace.CurrentCamera
     if not camera then return false end
@@ -321,6 +336,10 @@ local function isInAnnouncementArea(obj)
     local viewport = camera.ViewportSize
     local pos = obj.AbsolutePosition
     local size = obj.AbsoluteSize
+
+    if viewport.X <= 0 or viewport.Y <= 0 then
+        return false
+    end
 
     local centerX = pos.X + size.X / 2
     local centerY = pos.Y + size.Y / 2
@@ -335,11 +354,23 @@ local function isInAnnouncementArea(obj)
 end
 
 local function eligible(obj)
-    return isTextLabel(obj)
+    return obj:IsA("TextLabel")
         and not obj:IsDescendantOf(gui)
         and not hasInteractiveAncestor(obj)
         and isVisible(obj)
         and isInAnnouncementArea(obj)
+end
+
+-- NORMALIZE ANNOUNCEMENT TEXT
+-- Timer changes won't count as new announcements.
+local function normalizeText(value)
+    value = string.upper(value)
+
+    value = value:gsub("%d+M%s*%d+S%s*AGO", "TIME AGO")
+    value = value:gsub("%d+S%s*AGO", "TIME AGO")
+    value = value:gsub("%d+M%s*AGO", "TIME AGO")
+
+    return value:gsub("%s+", " "):match("^%s*(.-)%s*$")
 end
 
 -- APPEND TEXT WITHOUT SPACES
@@ -351,23 +382,14 @@ local function appendText(value)
     outputBox.Text = outputBox.Text .. string.upper(value)
 
     task.defer(function()
-        local width = math.max(outputFrame.AbsoluteSize.X - 14, 80)
-
-        local bounds = TextService:GetTextSize(
-            outputBox.Text .. " ",
-            outputBox.TextSize,
-            outputBox.Font,
-            Vector2.new(width, 100000)
-        )
-
-        local height = math.max(140, bounds.Y + 10)
-
-        outputBox.Size = UDim2.new(1, -12, 0, height)
-        outputFrame.CanvasSize = UDim2.fromOffset(0, height + 10)
+        updateOutput()
 
         outputFrame.CanvasPosition = Vector2.new(
             0,
-            math.max(0, outputFrame.AbsoluteCanvasSize.Y - outputFrame.AbsoluteSize.Y)
+            math.max(
+                0,
+                outputFrame.AbsoluteCanvasSize.Y - outputFrame.AbsoluteSize.Y
+            )
         )
     end)
 end
@@ -375,30 +397,43 @@ end
 -- INITIAL BASELINE
 local function initializeBaseline()
     table.clear(previous)
+    table.clear(seen)
 
     for _, obj in ipairs(PlayerGui:GetDescendants()) do
-        if isTextLabel(obj) then
-            previous[obj] = obj.Text
+        if obj:IsA("TextLabel") then
+            previous[obj] = normalizeText(obj.Text)
         end
     end
 end
 
 -- SCAN
 local function scan()
+    local now = os.clock()
+
+    -- Remove expired duplicate records
+    for message, timestamp in pairs(seen) do
+        if now - timestamp > DUPLICATE_TIME then
+            seen[message] = nil
+        end
+    end
+
     for _, obj in ipairs(PlayerGui:GetDescendants()) do
-        if isTextLabel(obj) then
+        if obj:IsA("TextLabel") then
             local currentText = obj.Text
+            local normalized = normalizeText(currentText)
             local oldText = previous[obj]
 
-            if eligible(obj) then
-                if oldText == nil then
+            if eligible(obj) and normalized ~= "" then
+                local isNew = oldText == nil
+                    or normalized ~= oldText
+
+                if isNew and not seen[normalized] then
                     appendText(currentText)
-                elseif currentText ~= oldText then
-                    appendText(currentText)
+                    seen[normalized] = now
                 end
             end
 
-            previous[obj] = currentText
+            previous[obj] = normalized
         end
     end
 end
