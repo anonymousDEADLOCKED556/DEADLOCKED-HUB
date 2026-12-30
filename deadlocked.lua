@@ -2,6 +2,7 @@
 --[[
     DEADLOCKED HUB v2.6
     Made from France ❤️ 🇫🇷
+    by scripter
 
     Dynamic UI Discovery + Diagnostic Scanner
 ]]
