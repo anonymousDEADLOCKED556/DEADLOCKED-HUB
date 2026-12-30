@@ -1,10 +1,9 @@
+
 --[[
-    DEADLOCKED HUB v2.5
+    DEADLOCKED HUB v2.6
     Made from France ❤️ 🇫🇷
 
-    Dynamic Announcement Detection
-    Code Candidate Generation
-    Redemption Testing
+    Dynamic UI Discovery + Diagnostic Scanner
 ]]
 
 local Players = game:GetService("Players")
@@ -18,9 +17,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 --==================================================
 
 local SCAN_INTERVAL = 0.12
-local DEFAULT_DELAY = 0.1
 
--- Visual signature
 local REQUIRE_WHITE_TEXT = true
 local REQUIRE_BLACK_OUTLINE = true
 
@@ -28,7 +25,6 @@ local COLOR_TOLERANCE = 0.12
 local MAX_TEXT_TRANSPARENCY = 0.2
 local MAX_STROKE_TRANSPARENCY = 0.5
 
--- Announcement position
 local AREA_LEFT = 0.30
 local AREA_RIGHT = 0.70
 local AREA_TOP = 0.12
@@ -39,22 +35,15 @@ local AREA_BOTTOM = 0.52
 --==================================================
 
 local old = playerGui:FindFirstChild("DEADLOCKED_HUB_GUI")
-
-if old then
-    old:Destroy()
-end
+if old then old:Destroy() end
 
 --==================================================
 -- STATE
 --==================================================
 
 local detecting = false
-local scanning = false
-local instantMode = false
-
-local currentDelay = DEFAULT_DELAY
-
 local previous = {}
+local diagnosticSeen = {}
 local processed = {}
 local generated = {}
 
@@ -69,7 +58,6 @@ gui.DisplayOrder = 9999
 gui.Parent = playerGui
 
 local main = Instance.new("Frame")
-main.Name = "Main"
 main.Size = UDim2.fromOffset(245, 405)
 main.Position = UDim2.new(0.5, -122, 0.5, -202)
 main.BackgroundColor3 = Color3.fromRGB(17, 17, 22)
@@ -92,10 +80,10 @@ header.BorderSizePixel = 0
 header.Parent = main
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -40, 1, 0)
-title.Position = UDim2.fromOffset(10, 0)
+title.Size = UDim2.new(1, -12, 1, 0)
+title.Position = UDim2.fromOffset(8, 0)
 title.BackgroundTransparency = 1
-title.Text = "DEADLOCKED HUB v2.5"
+title.Text = "DEADLOCKED HUB v2.6"
 title.TextColor3 = Color3.new(1, 1, 1)
 title.Font = Enum.Font.GothamBlack
 title.TextSize = 13
@@ -131,20 +119,12 @@ local function makeButton(text, y, color)
 end
 
 local detectButton = makeButton(
-    "DETECT: OFF",
-    61,
-    Color3.fromRGB(125, 30, 40)
-)
-
-local stopButton = makeButton(
-    "STOP SCAN",
-    96,
-    Color3.fromRGB(85, 30, 35)
+    "DETECT: OFF", 61, Color3.fromRGB(125, 30, 40)
 )
 
 local status = Instance.new("TextLabel")
-status.Size = UDim2.new(1, -16, 0, 32)
-status.Position = UDim2.fromOffset(8, 130)
+status.Size = UDim2.new(1, -16, 0, 34)
+status.Position = UDim2.fromOffset(8, 96)
 status.BackgroundTransparency = 1
 status.Text = "Status: Waiting"
 status.TextColor3 = Color3.fromRGB(220, 220, 220)
@@ -153,66 +133,35 @@ status.Font = Enum.Font.Gotham
 status.TextSize = 10
 status.Parent = main
 
-local delayLabel = Instance.new("TextLabel")
-delayLabel.Size = UDim2.new(0.48, 0, 0, 22)
-delayLabel.Position = UDim2.fromOffset(8, 166)
-delayLabel.BackgroundTransparency = 1
-delayLabel.Text = "Typing delay (s)"
-delayLabel.TextColor3 = Color3.new(1, 1, 1)
-delayLabel.Font = Enum.Font.GothamBold
-delayLabel.TextSize = 10
-delayLabel.TextXAlignment = Enum.TextXAlignment.Left
-delayLabel.Parent = main
-
-local delayBox = Instance.new("TextBox")
-delayBox.Size = UDim2.new(0.45, -8, 0, 24)
-delayBox.Position = UDim2.new(0.55, 0, 0, 165)
-delayBox.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
-delayBox.Text = tostring(DEFAULT_DELAY)
-delayBox.TextColor3 = Color3.new(1, 1, 1)
-delayBox.Font = Enum.Font.Gotham
-delayBox.TextSize = 11
-delayBox.ClearTextOnFocus = false
-delayBox.Parent = main
-
-local instantButton = makeButton(
-    "INSTANT MODE: OFF",
-    197,
-    Color3.fromRGB(75, 55, 25)
-)
-
 local outputTitle = Instance.new("TextLabel")
 outputTitle.Size = UDim2.new(1, -16, 0, 18)
-outputTitle.Position = UDim2.fromOffset(8, 233)
+outputTitle.Position = UDim2.fromOffset(8, 135)
 outputTitle.BackgroundTransparency = 1
-outputTitle.Text = "DETECTED TEXT / CANDIDATES"
+outputTitle.Text = "DISCOVERY LOG"
 outputTitle.TextColor3 = Color3.fromRGB(235, 65, 75)
 outputTitle.Font = Enum.Font.GothamBlack
-outputTitle.TextSize = 10
+outputTitle.TextSize = 11
 outputTitle.TextXAlignment = Enum.TextXAlignment.Left
 outputTitle.Parent = main
 
 local output = Instance.new("TextBox")
-output.Size = UDim2.new(1, -16, 0, 125)
-output.Position = UDim2.fromOffset(8, 254)
+output.Size = UDim2.new(1, -16, 0, 190)
+output.Position = UDim2.fromOffset(8, 156)
 output.BackgroundColor3 = Color3.fromRGB(27, 27, 33)
 output.TextColor3 = Color3.new(1, 1, 1)
-output.PlaceholderText = "Detected announcements appear here..."
-output.PlaceholderColor3 = Color3.fromRGB(130, 130, 140)
+output.PlaceholderText = "Discovery results appear here..."
 output.Text = ""
 output.TextWrapped = true
 output.TextXAlignment = Enum.TextXAlignment.Left
 output.TextYAlignment = Enum.TextYAlignment.Top
 output.Font = Enum.Font.Code
-output.TextSize = 11
+output.TextSize = 10
 output.MultiLine = true
 output.ClearTextOnFocus = false
 output.Parent = main
 
 local clearButton = makeButton(
-    "CLEAR",
-    367,
-    Color3.fromRGB(85, 30, 35)
+    "CLEAR LOG", 356, Color3.fromRGB(85, 30, 35)
 )
 
 --==================================================
@@ -256,6 +205,14 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 
 --==================================================
+-- LOGGING
+--==================================================
+
+local function log(message)
+    output.Text ..= message .. "\n"
+end
+
+--==================================================
 -- VISUAL FILTERS
 --==================================================
 
@@ -265,36 +222,40 @@ local function closeColor(a, b)
         and math.abs(a.B - b.B) <= COLOR_TOLERANCE
 end
 
-local function visualMatch(label)
+local function visualMatch(obj)
     if REQUIRE_WHITE_TEXT then
-        if not closeColor(label.TextColor3, Color3.new(1, 1, 1)) then
+        if not closeColor(obj.TextColor3, Color3.new(1, 1, 1)) then
             return false
         end
     end
 
     if REQUIRE_BLACK_OUTLINE then
-        if not closeColor(label.TextStrokeColor3, Color3.new(0, 0, 0)) then
+        if not closeColor(obj.TextStrokeColor3, Color3.new(0, 0, 0)) then
             return false
         end
 
-        if label.TextStrokeTransparency > MAX_STROKE_TRANSPARENCY then
+        if obj.TextStrokeTransparency > MAX_STROKE_TRANSPARENCY then
             return false
         end
     end
 
-    if label.TextTransparency > MAX_TEXT_TRANSPARENCY then
+    if obj.TextTransparency > MAX_TEXT_TRANSPARENCY then
         return false
     end
 
     return true
 end
 
-local function visibleOnScreen(label)
-    if not label.Visible or label.Text == "" then
+--==================================================
+-- VISIBILITY
+--==================================================
+
+local function isVisible(obj)
+    if not obj.Visible or obj.Text == "" then
         return false
     end
 
-    local parent = label.Parent
+    local parent = obj.Parent
 
     while parent and parent ~= playerGui do
         if parent:IsA("GuiObject") and not parent.Visible then
@@ -311,17 +272,22 @@ local function visibleOnScreen(label)
     return true
 end
 
-local function inAnnouncementArea(label)
+--==================================================
+-- POSITION
+--==================================================
+
+local function inAnnouncementArea(obj)
     local camera = workspace.CurrentCamera
     if not camera then return false end
 
     local viewport = camera.ViewportSize
+
     if viewport.X <= 0 or viewport.Y <= 0 then
         return false
     end
 
-    local pos = label.AbsolutePosition
-    local size = label.AbsoluteSize
+    local pos = obj.AbsolutePosition
+    local size = obj.AbsoluteSize
 
     local x = (pos.X + size.X / 2) / viewport.X
     local y = (pos.Y + size.Y / 2) / viewport.Y
@@ -332,16 +298,8 @@ local function inAnnouncementArea(label)
         and y <= AREA_BOTTOM
 end
 
-local function eligible(label)
-    return label:IsA("TextLabel")
-        and not label:IsDescendantOf(gui)
-        and visibleOnScreen(label)
-        and visualMatch(label)
-        and inAnnouncementArea(label)
-end
-
 --==================================================
--- CANDIDATE GENERATION
+-- CODE CANDIDATES
 --==================================================
 
 local function generateCandidates(text)
@@ -361,7 +319,7 @@ local function generateCandidates(text)
         local candidate = ""
 
         for i = 1, count do
-            candidate = candidate .. words[i]
+            candidate ..= words[i]
         end
 
         table.insert(candidates, string.upper(candidate))
@@ -370,316 +328,148 @@ local function generateCandidates(text)
     return candidates
 end
 
-local function addCandidates(text)
+local function processAnnouncement(text)
     local cleaned = text:gsub("%s+", " "):match("^%s*(.-)%s*$")
 
-    if cleaned == "" then return {} end
+    if cleaned == "" then return end
+    if processed[cleaned] then return end
 
-    -- Always display detected text, including one-word messages.
-    output.Text ..= "[DETECTED] " .. cleaned .. "\n"
+    processed[cleaned] = true
+
+    log("[ANNOUNCEMENT] " .. cleaned)
 
     local candidates = generateCandidates(cleaned)
 
     if #candidates == 0 then
-        status.Text = "Detected: fewer than 2 words"
-        return {}
+        log("[INFO] Fewer than 2 words; no candidates")
+        return
     end
 
     local key = table.concat(candidates, "|")
 
-    if generated[key] then
-        return {}
-    end
-
+    if generated[key] then return end
     generated[key] = true
 
     for _, candidate in ipairs(candidates) do
-        output.Text ..= "[CODE] " .. candidate .. "\n"
-    end
-
-    status.Text = #candidates .. " candidates generated"
-
-    return candidates
-end
-
---==================================================
--- DYNAMIC CODES UI DISCOVERY
---==================================================
-
-local function getText(obj)
-    if obj:IsA("TextButton") or obj:IsA("TextLabel") then
-        return (obj.Name .. " " .. obj.Text):lower()
-    end
-
-    if obj:IsA("TextBox") then
-        return (
-            obj.Name .. " " ..
-            obj.PlaceholderText .. " " ..
-            obj.Text
-        ):lower()
-    end
-
-    return obj.Name:lower()
-end
-
-local function findCodeTextBox()
-    local possible = {}
-
-    for _, obj in ipairs(playerGui:GetDescendants()) do
-        if obj:IsA("TextBox")
-            and obj.Visible
-            and not obj:IsDescendantOf(gui) then
-
-            local description = getText(obj)
-            local score = 0
-
-            if description:find("code", 1, true) then
-                score += 5
-            end
-
-            if description:find("ici", 1, true) then
-                score += 2
-            end
-
-            if description:find("redeem", 1, true) then
-                score += 5
-            end
-
-            if description:find("promo", 1, true) then
-                score += 3
-            end
-
-            if score > 0 then
-                table.insert(possible, {
-                    object = obj,
-                    score = score
-                })
-            end
-        end
-    end
-
-    table.sort(possible, function(a, b)
-        return a.score > b.score
-    end)
-
-    return possible[1] and possible[1].object or nil
-end
-
-local function findSubmitButton()
-    local keywords = {
-        "soumettre",
-        "submit",
-        "redeem",
-        "valider",
-        "exchange"
-    }
-
-    for _, obj in ipairs(playerGui:GetDescendants()) do
-        if obj:IsA("TextButton")
-            and obj.Visible
-            and not obj:IsDescendantOf(gui) then
-
-            local description = getText(obj)
-
-            for _, keyword in ipairs(keywords) do
-                if description:find(keyword, 1, true) then
-                    return obj
-                end
-            end
-        end
-    end
-
-    return nil
-end
-
-local function findCodesOpenButton()
-    local keywords = {
-        "codes",
-        "redeem",
-        "promo",
-        "gift code"
-    }
-
-    for _, obj in ipairs(playerGui:GetDescendants()) do
-        if obj:IsA("TextButton")
-            and obj.Visible
-            and not obj:IsDescendantOf(gui) then
-
-            local description = getText(obj)
-
-            for _, keyword in ipairs(keywords) do
-                if description:find(keyword, 1, true) then
-                    return obj
-                end
-            end
-        end
-    end
-
-    return nil
-end
-
-local function ensureCodesUI()
-    -- Already open?
-    if findCodeTextBox() then
-        return true
-    end
-
-    local button = findCodesOpenButton()
-
-    if not button then
-        status.Text = "Codes UI not found. Open it manually."
-        return false
-    end
-
-    button:Activate()
-    task.wait(0.4)
-
-    return findCodeTextBox() ~= nil
-end
-
---==================================================
--- CHARACTER-BY-CHARACTER TEST INPUT
---==================================================
-
-local function typeCandidate(box, candidate)
-    box:CaptureFocus()
-    box.Text = ""
-
-    for i = 1, #candidate do
-        if not scanning then
-            box:ReleaseFocus(false)
-            return false
-        end
-
-        box.Text = string.sub(candidate, 1, i)
-
-        if not instantMode then
-            task.wait(currentDelay)
-        end
-    end
-
-    return true
-end
-
-local function submitCandidate()
-    local submit = findSubmitButton()
-
-    if submit then
-        submit:Activate()
-        return true
-    end
-
-    status.Text = "Submit button not found"
-    return false
-end
-
-local function runRedemptionTest(candidates)
-    if scanning or #candidates == 0 then
-        return
-    end
-
-    scanning = true
-
-    if not ensureCodesUI() then
-        scanning = false
-        return
-    end
-
-    for index, candidate in ipairs(candidates) do
-        if not scanning then
-            break
-        end
-
-        local box = findCodeTextBox()
-
-        if not box then
-            status.Text = "Codes UI closed or input missing"
-            break
-        end
-
-        status.Text = "Testing candidate " ..
-            index .. "/" .. #candidates
-
-        local typed = typeCandidate(box, candidate)
-
-        if not typed or not scanning then
-            break
-        end
-
-        if not submitCandidate() then
-            break
-        end
-
-        -- Allow the game's response to arrive.
-        task.wait(0.35)
-    end
-
-    scanning = false
-
-    if status.Text:find("Testing candidate", 1, true) then
-        status.Text = "Test sequence finished"
+        log("[CANDIDATE] " .. candidate)
     end
 end
 
 --==================================================
--- ANNOUNCEMENT DISCOVERY
+-- DIAGNOSTIC SCANNER
 --==================================================
-
-local function initializeBaseline()
-    table.clear(previous)
-
-    for _, obj in ipairs(playerGui:GetDescendants()) do
-        if obj:IsA("TextLabel") then
-            previous[obj] = obj.Text
-        end
-    end
-end
 
 local function scanAnnouncements()
+    local stats = {
+        scanned = 0,
+        visible = 0,
+        visual = 0,
+        position = 0,
+        accepted = 0,
+        hidden = 0
+    }
+
     for _, obj in ipairs(playerGui:GetDescendants()) do
-        if obj:IsA("TextLabel") then
-            local oldText = previous[obj]
-            local newText = obj.Text
 
-            if eligible(obj) then
-                if oldText == nil or oldText ~= newText then
-                    local cleaned = newText:gsub("%s+", " ")
-                        :match("^%s*(.-)%s*$")
+        if obj:IsA("TextLabel")
+            or obj:IsA("TextButton")
+            or obj:IsA("TextBox") then
 
-                    if cleaned ~= "" and not processed[cleaned] then
-                        processed[cleaned] = true
+            if obj:IsDescendantOf(gui) then
+                continue
+            end
 
-                        local candidates = addCandidates(cleaned)
+            local text = obj.Text
 
-                        if #candidates > 0 then
-                            task.spawn(runRedemptionTest, candidates)
-                        end
+            if not text or text:gsub("%s", "") == "" then
+                continue
+            end
+
+            stats.scanned += 1
+
+            local visible = isVisible(obj)
+            local visual = visualMatch(obj)
+            local position = inAnnouncementArea(obj)
+
+            if not visible then
+                stats.hidden += 1
+
+            else
+                stats.visible += 1
+
+                if not visual then
+                    stats.visual += 1
+                end
+
+                if not position then
+                    stats.position += 1
+                end
+
+                -- Diagnostic output: log each object once,
+                -- even when a filter rejects it.
+                local objectKey = tostring(obj)
+
+                if not diagnosticSeen[objectKey] then
+                    diagnosticSeen[objectKey] = true
+
+                    log(
+                        "[DISCOVERED] " ..
+                        obj.ClassName ..
+                        " | " ..
+                        string.sub(text, 1, 70)
+                    )
+
+                    log(
+                        "  Visual: " .. tostring(visual) ..
+                        " | Position: " .. tostring(position)
+                    )
+                end
+
+                -- Actual detection requires visibility,
+                -- visual signature and position.
+                if visual and position then
+                    stats.accepted += 1
+
+                    local oldText = previous[obj]
+
+                    if oldText ~= text then
+                        processAnnouncement(text)
                     end
                 end
             end
 
-            previous[obj] = newText
+            previous[obj] = text
         end
     end
+
+    status.Text = string.format(
+        "Scanned:%d Visible:%d Visual fail:%d Position fail:%d Accepted:%d",
+        stats.scanned,
+        stats.visible,
+        stats.visual,
+        stats.position,
+        stats.accepted
+    )
 end
 
 --==================================================
--- BUTTON EVENTS
+-- BUTTONS
 --==================================================
 
 detectButton.Activated:Connect(function()
     detecting = not detecting
 
     if detecting then
-        initializeBaseline()
+        table.clear(previous)
+        table.clear(diagnosticSeen)
+        table.clear(processed)
+        table.clear(generated)
 
         detectButton.Text = "DETECT: ON"
         detectButton.BackgroundColor3 = Color3.fromRGB(25, 115, 65)
 
-        status.Text = "Discovering announcements..."
+        status.Text = "Scanning all visible text objects..."
     else
-        detecting = false
-
         detectButton.Text = "DETECT: OFF"
         detectButton.BackgroundColor3 = Color3.fromRGB(125, 30, 40)
 
@@ -687,46 +477,14 @@ detectButton.Activated:Connect(function()
     end
 end)
 
-stopButton.Activated:Connect(function()
-    scanning = false
-    status.Text = "Scan stopped"
-end)
-
-instantButton.Activated:Connect(function()
-    instantMode = not instantMode
-
-    instantButton.Text = instantMode
-        and "INSTANT MODE: ON (RISKY)"
-        or "INSTANT MODE: OFF"
-
-    instantButton.BackgroundColor3 = instantMode
-        and Color3.fromRGB(145, 35, 35)
-        or Color3.fromRGB(75, 55, 25)
-
-    if instantMode then
-        status.Text = "Instant mode: may trigger anti-cheat"
-    end
-end)
-
-delayBox.FocusLost:Connect(function()
-    local value = tonumber(delayBox.Text)
-
-    if value then
-        currentDelay = math.clamp(value, 0, 0.1)
-    else
-        currentDelay = DEFAULT_DELAY
-    end
-
-    delayBox.Text = tostring(currentDelay)
-end)
-
 clearButton.Activated:Connect(function()
     output.Text = ""
 
-    table.clear(generated)
+    table.clear(diagnosticSeen)
     table.clear(processed)
+    table.clear(generated)
 
-    status.Text = "Output cleared"
+    status.Text = "Log cleared"
 end)
 
 --==================================================
