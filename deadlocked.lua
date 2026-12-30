@@ -1,53 +1,72 @@
-
 --[[
-    DEADLOCKED HUB v2.3
+    DEADLOCKED HUB v2.4
     Made from France ❤️ 🇫🇷
-    Compact Announcement Edition
+    Detection + Redemption Testing
 ]]
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TextService = game:GetService("TextService")
 
-local Player = Players.LocalPlayer
-local PlayerGui = Player:WaitForChild("PlayerGui")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
 
+--==================================================
 -- SETTINGS
-local SCAN_INTERVAL = 0.12
-local TEXT_SIZE = 11
+--==================================================
 
--- ANNOUNCEMENT AREA
+local SCAN_INTERVAL = 0.12
+local DEFAULT_DELAY = 0.1
+
+-- Visual signature
+local REQUIRE_WHITE_TEXT = true
+local REQUIRE_BLACK_OUTLINE = true
+local MAX_TEXT_TRANSPARENCY = 0.2
+local MAX_STROKE_TRANSPARENCY = 0.5
+local COLOR_TOLERANCE = 0.12
+
+-- Announcement area (adjustable)
 local AREA_LEFT = 0.30
 local AREA_RIGHT = 0.70
 local AREA_TOP = 0.12
 local AREA_BOTTOM = 0.52
 
--- DUPLICATE FILTER
-local DUPLICATE_TIME = 15
-
+--==================================================
 -- CLEAN OLD GUI
-local old = PlayerGui:FindFirstChild("DEADLOCKED_HUB_GUI")
-if old then old:Destroy() end
+--==================================================
 
+local old = playerGui:FindFirstChild("DEADLOCKED_HUB_GUI")
+if old then
+    old:Destroy()
+end
+
+--==================================================
 -- STATE
-local detecting = false
-local minimized = false
-local previous = {}
-local seen = {}
+--==================================================
 
+local detecting = false
+local scanning = false
+local instantMode = false
+
+local previous = {}
+local processed = {}
+local generated = {}
+
+local currentDelay = DEFAULT_DELAY
+
+--==================================================
 -- GUI
+--==================================================
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "DEADLOCKED_HUB_GUI"
 gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
 gui.DisplayOrder = 9999
-gui.Parent = PlayerGui
+gui.Parent = playerGui
 
--- MAIN WINDOW
 local main = Instance.new("Frame")
-main.Name = "Main"
-main.Size = UDim2.fromOffset(200, 300)
-main.Position = UDim2.new(0.5, -100, 0.5, -150)
+main.Size = UDim2.fromOffset(245, 390)
+main.Position = UDim2.new(0.5, -122, 0.5, -195)
 main.BackgroundColor3 = Color3.fromRGB(17, 17, 22)
 main.BorderSizePixel = 0
 main.Parent = gui
@@ -61,160 +80,124 @@ stroke.Color = Color3.fromRGB(180, 35, 45)
 stroke.Thickness = 1.5
 stroke.Parent = main
 
--- HEADER
-local header = Instance.new("Frame")
+local header = Instance.new("TextButton")
 header.Size = UDim2.new(1, 0, 0, 32)
-header.BackgroundColor3 = Color3.fromRGB(28, 20, 23)
-header.BorderSizePixel = 0
+header.BackgroundColor3 = Color3.fromRGB(35, 20, 25)
+header.Text = "DEADLOCKED HUB v2.4"
+header.TextColor3 = Color3.new(1, 1, 1)
+header.Font = Enum.Font.GothamBlack
+header.TextSize = 13
 header.Parent = main
 
-local headerCorner = Instance.new("UICorner")
-headerCorner.CornerRadius = UDim.new(0, 8)
-headerCorner.Parent = header
-
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -42, 1, 0)
-title.Position = UDim2.fromOffset(8, 0)
-title.BackgroundTransparency = 1
-title.Text = "DEADLOCKED HUB"
-title.TextColor3 = Color3.new(1, 1, 1)
-title.Font = Enum.Font.GothamBlack
-title.TextSize = 12
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = header
-
--- MINIMIZE BUTTON
-local minimizeButton = Instance.new("TextButton")
-minimizeButton.Size = UDim2.fromOffset(25, 23)
-minimizeButton.Position = UDim2.new(1, -29, 0, 4)
-minimizeButton.BackgroundColor3 = Color3.fromRGB(95, 30, 38)
-minimizeButton.Text = "-"
-minimizeButton.TextColor3 = Color3.new(1, 1, 1)
-minimizeButton.Font = Enum.Font.GothamBold
-minimizeButton.TextSize = 16
-minimizeButton.Parent = header
-
-local minCorner = Instance.new("UICorner")
-minCorner.CornerRadius = UDim.new(0, 5)
-minCorner.Parent = minimizeButton
-
--- SUBTITLE
 local subtitle = Instance.new("TextLabel")
-subtitle.Size = UDim2.new(1, -16, 0, 15)
-subtitle.Position = UDim2.fromOffset(8, 35)
+subtitle.Size = UDim2.new(1, -12, 0, 18)
+subtitle.Position = UDim2.fromOffset(6, 35)
 subtitle.BackgroundTransparency = 1
 subtitle.Text = "Made from France ❤️ 🇫🇷"
 subtitle.TextColor3 = Color3.fromRGB(180, 180, 180)
 subtitle.Font = Enum.Font.Gotham
-subtitle.TextSize = 9
+subtitle.TextSize = 10
 subtitle.Parent = main
 
--- DETECT BUTTON
-local detectButton = Instance.new("TextButton")
-detectButton.Size = UDim2.new(1, -16, 0, 25)
-detectButton.Position = UDim2.fromOffset(8, 54)
-detectButton.BackgroundColor3 = Color3.fromRGB(125, 30, 40)
-detectButton.Text = "DETECT: OFF"
-detectButton.TextColor3 = Color3.new(1, 1, 1)
-detectButton.Font = Enum.Font.GothamBold
-detectButton.TextSize = 11
-detectButton.Parent = main
+local function makeButton(text, y, color)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(1, -16, 0, 27)
+    button.Position = UDim2.fromOffset(8, y)
+    button.BackgroundColor3 = color
+    button.Text = text
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.Font = Enum.Font.GothamBold
+    button.TextSize = 11
+    button.Parent = main
 
-local detectCorner = Instance.new("UICorner")
-detectCorner.CornerRadius = UDim.new(0, 5)
-detectCorner.Parent = detectButton
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 5)
+    c.Parent = button
 
--- OUTPUT TITLE
+    return button
+end
+
+local detectButton = makeButton(
+    "DETECT: OFF", 58, Color3.fromRGB(125, 30, 40)
+)
+
+local stopButton = makeButton(
+    "STOP SCAN", 91, Color3.fromRGB(85, 30, 35)
+)
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -16, 0, 30)
+status.Position = UDim2.fromOffset(8, 123)
+status.BackgroundTransparency = 1
+status.Text = "Status: Waiting"
+status.TextColor3 = Color3.fromRGB(220, 220, 220)
+status.TextWrapped = true
+status.Font = Enum.Font.Gotham
+status.TextSize = 10
+status.Parent = main
+
+local delayLabel = Instance.new("TextLabel")
+delayLabel.Size = UDim2.new(0.45, 0, 0, 22)
+delayLabel.Position = UDim2.fromOffset(8, 155)
+delayLabel.BackgroundTransparency = 1
+delayLabel.Text = "Delay (seconds)"
+delayLabel.TextColor3 = Color3.new(1, 1, 1)
+delayLabel.Font = Enum.Font.GothamBold
+delayLabel.TextSize = 10
+delayLabel.TextXAlignment = Enum.TextXAlignment.Left
+delayLabel.Parent = main
+
+local delayBox = Instance.new("TextBox")
+delayBox.Size = UDim2.new(0.45, -8, 0, 23)
+delayBox.Position = UDim2.new(0.55, 0, 0, 155)
+delayBox.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+delayBox.Text = tostring(DEFAULT_DELAY)
+delayBox.TextColor3 = Color3.new(1, 1, 1)
+delayBox.Font = Enum.Font.Gotham
+delayBox.TextSize = 11
+delayBox.ClearTextOnFocus = false
+delayBox.Parent = main
+
+local instantButton = makeButton(
+    "INSTANT MODE: OFF", 184, Color3.fromRGB(75, 55, 25)
+)
+
 local outputTitle = Instance.new("TextLabel")
-outputTitle.Size = UDim2.new(1, -16, 0, 17)
-outputTitle.Position = UDim2.fromOffset(8, 85)
+outputTitle.Size = UDim2.new(1, -16, 0, 18)
+outputTitle.Position = UDim2.fromOffset(8, 218)
 outputTitle.BackgroundTransparency = 1
-outputTitle.Text = "DETECTED CODE"
+outputTitle.Text = "GENERATED CANDIDATES"
 outputTitle.TextColor3 = Color3.fromRGB(235, 65, 75)
 outputTitle.Font = Enum.Font.GothamBlack
 outputTitle.TextSize = 11
 outputTitle.TextXAlignment = Enum.TextXAlignment.Left
 outputTitle.Parent = main
 
--- OUTPUT FRAME
-local outputFrame = Instance.new("ScrollingFrame")
-outputFrame.Size = UDim2.new(1, -16, 0, 150)
-outputFrame.Position = UDim2.fromOffset(8, 105)
-outputFrame.BackgroundColor3 = Color3.fromRGB(27, 27, 33)
-outputFrame.BorderSizePixel = 0
-outputFrame.ScrollBarThickness = 3
-outputFrame.CanvasSize = UDim2.fromOffset(0, 150)
-outputFrame.Parent = main
+local output = Instance.new("TextBox")
+output.Size = UDim2.new(1, -16, 0, 110)
+output.Position = UDim2.fromOffset(8, 239)
+output.BackgroundColor3 = Color3.fromRGB(27, 27, 33)
+output.TextColor3 = Color3.new(1, 1, 1)
+output.PlaceholderText = "Detected candidates appear here..."
+output.PlaceholderColor3 = Color3.fromRGB(130, 130, 140)
+output.Text = ""
+output.TextWrapped = true
+output.TextXAlignment = Enum.TextXAlignment.Left
+output.TextYAlignment = Enum.TextYAlignment.Top
+output.Font = Enum.Font.Code
+output.TextSize = 12
+output.MultiLine = true
+output.ClearTextOnFocus = false
+output.Parent = main
 
-local outputCorner = Instance.new("UICorner")
-outputCorner.CornerRadius = UDim.new(0, 6)
-outputCorner.Parent = outputFrame
+local clearButton = makeButton(
+    "CLEAR", 356, Color3.fromRGB(85, 30, 35)
+)
 
--- EDITABLE OUTPUT
-local outputBox = Instance.new("TextBox")
-outputBox.Size = UDim2.new(1, -12, 0, 140)
-outputBox.Position = UDim2.fromOffset(6, 5)
-outputBox.BackgroundTransparency = 1
-outputBox.Text = ""
-outputBox.PlaceholderText = "Detected text appears here..."
-outputBox.PlaceholderColor3 = Color3.fromRGB(130, 130, 140)
-outputBox.TextColor3 = Color3.new(1, 1, 1)
-outputBox.Font = Enum.Font.GothamBold
-outputBox.TextSize = TEXT_SIZE
-outputBox.TextWrapped = true
-outputBox.TextXAlignment = Enum.TextXAlignment.Left
-outputBox.TextYAlignment = Enum.TextYAlignment.Top
-outputBox.ClearTextOnFocus = false
-outputBox.MultiLine = true
-outputBox.TextEditable = true
-outputBox.Parent = outputFrame
+--==================================================
+-- DRAG WINDOW
+--==================================================
 
--- RESIZE OUTPUT CONTENT
-local function updateOutput()
-    local width = math.max(outputFrame.AbsoluteSize.X - 14, 80)
-
-    local bounds = TextService:GetTextSize(
-        outputBox.Text .. " ",
-        outputBox.TextSize,
-        outputBox.Font,
-        Vector2.new(width, 100000)
-    )
-
-    local height = math.max(140, bounds.Y + 10)
-
-    outputBox.Size = UDim2.new(1, -12, 0, height)
-    outputFrame.CanvasSize = UDim2.fromOffset(0, height + 10)
-end
-
-outputBox:GetPropertyChangedSignal("Text"):Connect(function()
-    updateOutput()
-
-    if minimized then
-        preview.Text = string.sub(outputBox.Text, 1, 100)
-    end
-end)
-
--- CLEAR BUTTON
-local clearButton = Instance.new("TextButton")
-clearButton.Size = UDim2.new(1, -16, 0, 25)
-clearButton.Position = UDim2.fromOffset(8, 265)
-clearButton.BackgroundColor3 = Color3.fromRGB(85, 30, 35)
-clearButton.Text = "CLEAR"
-clearButton.TextColor3 = Color3.new(1, 1, 1)
-clearButton.Font = Enum.Font.GothamBold
-clearButton.TextSize = 11
-clearButton.Parent = main
-
-local clearCorner = Instance.new("UICorner")
-clearCorner.CornerRadius = UDim.new(0, 5)
-clearCorner.Parent = clearButton
-
-clearButton.MouseButton1Click:Connect(function()
-    outputBox.Text = ""
-    outputFrame.CanvasPosition = Vector2.zero
-end)
-
--- DRAG WINDOW: PC + MOBILE
 local dragging = false
 local dragStart
 local startPosition
@@ -241,7 +224,6 @@ UserInputService.InputChanged:Connect(function(input)
         or input.UserInputType == Enum.UserInputType.Touch
     ) then
         local delta = input.Position - dragStart
-
         main.Position = UDim2.new(
             startPosition.X.Scale,
             startPosition.X.Offset + delta.X,
@@ -251,213 +233,382 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
--- MINIMIZE / RESTORE
-local preview = Instance.new("TextLabel")
-preview.Size = UDim2.new(1, -16, 0, 14)
-preview.Position = UDim2.fromOffset(8, 34)
-preview.BackgroundTransparency = 1
-preview.Text = ""
-preview.TextColor3 = Color3.new(1, 1, 1)
-preview.Font = Enum.Font.GothamBold
-preview.TextSize = 9
-preview.TextTruncate = Enum.TextTruncate.AtEnd
-preview.TextXAlignment = Enum.TextXAlignment.Left
-preview.Visible = false
-preview.Parent = main
+--==================================================
+-- VISUAL FILTERS
+--==================================================
 
-local function setMinimized(value)
-    minimized = value
-
-    subtitle.Visible = not value
-    detectButton.Visible = not value
-    outputTitle.Visible = not value
-    outputFrame.Visible = not value
-    clearButton.Visible = not value
-    preview.Visible = value
-
-    minimizeButton.Text = value and "+" or "-"
-
-    main.Size = value
-        and UDim2.fromOffset(200, 48)
-        or UDim2.fromOffset(200, 300)
-
-    preview.Text = string.sub(outputBox.Text, 1, 100)
+local function closeColor(a, b)
+    return math.abs(a.R - b.R) <= COLOR_TOLERANCE
+        and math.abs(a.G - b.G) <= COLOR_TOLERANCE
+        and math.abs(a.B - b.B) <= COLOR_TOLERANCE
 end
 
-minimizeButton.MouseButton1Click:Connect(function()
-    setMinimized(not minimized)
-end)
-
--- ANNOUNCEMENT DETECTION
--- Only TextLabels are considered.
-
-local function hasInteractiveAncestor(obj)
-    local current = obj.Parent
-
-    while current and current ~= PlayerGui do
-        if current:IsA("TextButton")
-            or current:IsA("TextBox")
-            or current:IsA("ImageButton") then
-            return true
+local function visualMatch(label)
+    if REQUIRE_WHITE_TEXT then
+        if not closeColor(label.TextColor3, Color3.new(1, 1, 1)) then
+            return false
         end
-
-        current = current.Parent
     end
 
-    return false
-end
+    if REQUIRE_BLACK_OUTLINE then
+        if not closeColor(label.TextStrokeColor3, Color3.new(0, 0, 0)) then
+            return false
+        end
 
-local function isVisible(obj)
-    if not obj.Visible or obj.Text == "" then
+        if label.TextStrokeTransparency > MAX_STROKE_TRANSPARENCY then
+            return false
+        end
+    end
+
+    if label.TextTransparency > MAX_TEXT_TRANSPARENCY then
         return false
-    end
-
-    local current = obj.Parent
-
-    while current and current ~= PlayerGui do
-        if current:IsA("GuiObject") and not current.Visible then
-            return false
-        end
-
-        if current:IsA("ScreenGui") and not current.Enabled then
-            return false
-        end
-
-        current = current.Parent
     end
 
     return true
 end
 
-local function isInAnnouncementArea(obj)
+local function visibleOnScreen(label)
+    if not label.Visible or label.Text == "" then
+        return false
+    end
+
+    local parent = label.Parent
+
+    while parent and parent ~= playerGui do
+        if parent:IsA("GuiObject") and not parent.Visible then
+            return false
+        end
+
+        if parent:IsA("ScreenGui") and not parent.Enabled then
+            return false
+        end
+
+        parent = parent.Parent
+    end
+
+    return true
+end
+
+local function inAnnouncementArea(label)
     local camera = workspace.CurrentCamera
     if not camera then return false end
 
     local viewport = camera.ViewportSize
-    local pos = obj.AbsolutePosition
-    local size = obj.AbsoluteSize
+    if viewport.X <= 0 or viewport.Y <= 0 then return false end
 
-    if viewport.X <= 0 or viewport.Y <= 0 then
+    local pos = label.AbsolutePosition
+    local size = label.AbsoluteSize
+
+    local x = (pos.X + size.X / 2) / viewport.X
+    local y = (pos.Y + size.Y / 2) / viewport.Y
+
+    return x >= AREA_LEFT and x <= AREA_RIGHT
+        and y >= AREA_TOP and y <= AREA_BOTTOM
+end
+
+local function eligible(label)
+    return label:IsA("TextLabel")
+        and not label:IsDescendantOf(gui)
+        and visibleOnScreen(label)
+        and visualMatch(label)
+        and inAnnouncementArea(label)
+end
+
+--==================================================
+-- CODE CANDIDATE GENERATION
+--==================================================
+
+local function generateCandidates(text)
+    local words = {}
+
+    for word in text:gmatch("%S+") do
+        word = word:gsub("[^%w]", "")
+        if word ~= "" then
+            table.insert(words, word)
+        end
+    end
+
+    local candidates = {}
+
+    for count = 2, math.min(4, #words) do
+        local candidate = ""
+
+        for i = 1, count do
+            candidate ..= words[i]
+        end
+
+        candidate = string.upper(candidate)
+        table.insert(candidates, candidate)
+    end
+
+    return candidates
+end
+
+local function addCandidates(text)
+    local candidates = generateCandidates(text)
+    if #candidates == 0 then return end
+
+    local key = table.concat(candidates, "|")
+    if generated[key] then return end
+    generated[key] = true
+
+    for _, candidate in ipairs(candidates) do
+        output.Text ..= candidate .. "\n"
+    end
+
+    status.Text = "Status: " .. #candidates .. " candidates generated"
+end
+
+--==================================================
+-- DYNAMIC CODES UI DISCOVERY
+--==================================================
+
+local function findCodesButton()
+    local keywords = {
+        "codes", "redeem", "promo", "gift code"
+    }
+
+    for _, obj in ipairs(playerGui:GetDescendants()) do
+        if obj:IsA("TextButton") and obj.Visible then
+            local combined = (
+                obj.Name .. " " .. obj.Text
+            ):lower()
+
+            for _, keyword in ipairs(keywords) do
+                if combined:find(keyword, 1, true) then
+                    return obj
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
+local function findCodeTextBox()
+    local candidates = {}
+
+    for _, obj in ipairs(playerGui:GetDescendants()) do
+        if obj:IsA("TextBox") and obj.Visible
+            and not obj:IsDescendantOf(gui) then
+
+            local combined = (
+                obj.Name .. " " .. obj.PlaceholderText
+            ):lower()
+
+            local score = 0
+
+            if combined:find("code", 1, true) then
+                score += 3
+            end
+
+            if combined:find("redeem", 1, true) then
+                score += 3
+            end
+
+            if combined:find("enter", 1, true) then
+                score += 1
+            end
+
+            if score > 0 then
+                table.insert(candidates, {
+                    box = obj,
+                    score = score
+                })
+            end
+        end
+    end
+
+    table.sort(candidates, function(a, b)
+        return a.score > b.score
+    end)
+
+    return candidates[1] and candidates[1].box or nil
+end
+
+--==================================================
+-- REDEMPTION TEST
+--==================================================
+
+local function openCodesUI()
+    local button = findCodesButton()
+
+    if not button then
+        status.Text = "Status: Codes button not found"
         return false
     end
 
-    local centerX = pos.X + size.X / 2
-    local centerY = pos.Y + size.Y / 2
+    button:Activate()
+    task.wait(0.35)
 
-    local x = centerX / viewport.X
-    local y = centerY / viewport.Y
-
-    return x >= AREA_LEFT
-        and x <= AREA_RIGHT
-        and y >= AREA_TOP
-        and y <= AREA_BOTTOM
+    return true
 end
 
-local function eligible(obj)
-    return obj:IsA("TextLabel")
-        and not obj:IsDescendantOf(gui)
-        and not hasInteractiveAncestor(obj)
-        and isVisible(obj)
-        and isInAnnouncementArea(obj)
+local function redeemCandidate(candidate)
+    if not scanning then return false end
+
+    local box = findCodeTextBox()
+
+    if not box then
+        status.Text = "Status: Codes input not found"
+        return false
+    end
+
+    box:CaptureFocus()
+    box.Text = candidate
+
+    task.wait(0.05)
+
+    -- ReleaseFocus(true) submits the TextBox through
+    -- the game's normal FocusLost handling.
+    box:ReleaseFocus(true)
+
+    return true
 end
 
--- NORMALIZE ANNOUNCEMENT TEXT
--- Timer changes won't count as new announcements.
-local function normalizeText(value)
-    value = string.upper(value)
+local function runRedemptionTest(candidates)
+    if scanning then return end
+    scanning = true
 
-    value = value:gsub("%d+M%s*%d+S%s*AGO", "TIME AGO")
-    value = value:gsub("%d+S%s*AGO", "TIME AGO")
-    value = value:gsub("%d+M%s*AGO", "TIME AGO")
+    status.Text = "Status: Looking for Codes UI..."
 
-    return value:gsub("%s+", " "):match("^%s*(.-)%s*$")
-end
-
--- APPEND TEXT WITHOUT SPACES
-local function appendText(value)
-    if not value or value:gsub("%s", "") == "" then
+    if not openCodesUI() then
+        scanning = false
         return
     end
 
-    outputBox.Text = outputBox.Text .. string.upper(value)
+    for index, candidate in ipairs(candidates) do
+        if not scanning then break end
 
-    task.defer(function()
-        updateOutput()
+        if not findCodeTextBox() then
+            status.Text = "Status: Codes UI closed or input missing"
+            break
+        end
 
-        outputFrame.CanvasPosition = Vector2.new(
-            0,
-            math.max(
-                0,
-                outputFrame.AbsoluteCanvasSize.Y - outputFrame.AbsoluteSize.Y
-            )
-        )
-    end)
+        status.Text = "Testing candidate " .. index .. "/" .. #candidates
+
+        local success = redeemCandidate(candidate)
+        if not success then break end
+
+        local delay = instantMode and 0 or currentDelay
+        if delay > 0 then
+            task.wait(delay)
+        end
+    end
+
+    scanning = false
+
+    if status.Text:find("Testing candidate", 1, true) then
+        status.Text = "Status: Test sequence finished"
+    end
 end
 
--- INITIAL BASELINE
+--==================================================
+-- ANNOUNCEMENT DISCOVERY
+--==================================================
+
 local function initializeBaseline()
     table.clear(previous)
-    table.clear(seen)
 
-    for _, obj in ipairs(PlayerGui:GetDescendants()) do
+    for _, obj in ipairs(playerGui:GetDescendants()) do
         if obj:IsA("TextLabel") then
-            previous[obj] = normalizeText(obj.Text)
+            previous[obj] = obj.Text
         end
     end
 end
 
--- SCAN
-local function scan()
-    local now = os.clock()
-
-    -- Remove expired duplicate records
-    for message, timestamp in pairs(seen) do
-        if now - timestamp > DUPLICATE_TIME then
-            seen[message] = nil
-        end
-    end
-
-    for _, obj in ipairs(PlayerGui:GetDescendants()) do
+local function scanAnnouncements()
+    for _, obj in ipairs(playerGui:GetDescendants()) do
         if obj:IsA("TextLabel") then
-            local currentText = obj.Text
-            local normalized = normalizeText(currentText)
             local oldText = previous[obj]
+            local newText = obj.Text
 
-            if eligible(obj) and normalized ~= "" then
-                local isNew = oldText == nil
-                    or normalized ~= oldText
+            if eligible(obj) then
+                if oldText == nil or oldText ~= newText then
+                    local cleaned = newText:gsub("%s+", " "):match("^%s*(.-)%s*$")
 
-                if isNew and not seen[normalized] then
-                    appendText(currentText)
-                    seen[normalized] = now
+                    if cleaned ~= "" and not processed[cleaned] then
+                        processed[cleaned] = true
+
+                        addCandidates(cleaned)
+
+                        local candidates = generateCandidates(cleaned)
+                        if #candidates > 0 then
+                            task.spawn(runRedemptionTest, candidates)
+                        end
+                    end
                 end
             end
 
-            previous[obj] = normalized
+            previous[obj] = newText
         end
     end
 end
 
--- DETECT TOGGLE
-detectButton.MouseButton1Click:Connect(function()
+--==================================================
+-- BUTTONS
+--==================================================
+
+detectButton.Activated:Connect(function()
     detecting = not detecting
 
     if detecting then
         initializeBaseline()
-
         detectButton.Text = "DETECT: ON"
         detectButton.BackgroundColor3 = Color3.fromRGB(25, 115, 65)
+        status.Text = "Status: Discovering announcements..."
     else
+        detecting = false
         detectButton.Text = "DETECT: OFF"
         detectButton.BackgroundColor3 = Color3.fromRGB(125, 30, 40)
+        status.Text = "Status: Detection stopped"
     end
 end)
 
+stopButton.Activated:Connect(function()
+    scanning = false
+    status.Text = "Status: Scan stopped by user"
+end)
+
+instantButton.Activated:Connect(function()
+    instantMode = not instantMode
+
+    instantButton.Text = instantMode
+        and "INSTANT MODE: ON (RISKY)"
+        or "INSTANT MODE: OFF"
+
+    instantButton.BackgroundColor3 = instantMode
+        and Color3.fromRGB(145, 35, 35)
+        or Color3.fromRGB(75, 55, 25)
+end)
+
+delayBox.FocusLost:Connect(function()
+    local value = tonumber(delayBox.Text)
+
+    if value then
+        currentDelay = math.clamp(value, 0, 0.1)
+        delayBox.Text = tostring(currentDelay)
+    else
+        currentDelay = DEFAULT_DELAY
+        delayBox.Text = tostring(DEFAULT_DELAY)
+    end
+end)
+
+clearButton.Activated:Connect(function()
+    output.Text = ""
+    table.clear(generated)
+    table.clear(processed)
+    status.Text = "Status: Output cleared"
+end)
+
+--==================================================
 -- MAIN LOOP
+--==================================================
+
 task.spawn(function()
     while gui.Parent do
         if detecting then
-            scan()
+            scanAnnouncements()
         end
 
         task.wait(SCAN_INTERVAL)
