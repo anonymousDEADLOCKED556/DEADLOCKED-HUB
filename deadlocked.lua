@@ -1,10 +1,12 @@
 
 --[[
-    DEADLOCKED HUB v2.6
+    DEADLOCKED HUB v2.7
     Made from France ❤️ 🇫🇷
-    by scripter
 
-    Dynamic UI Discovery + Diagnostic Scanner
+    Dynamic UI Discovery
+    Visual Diagnostics
+    Announcement Detection
+    Candidate Generation
 ]]
 
 local Players = game:GetService("Players")
@@ -36,13 +38,17 @@ local AREA_BOTTOM = 0.52
 --==================================================
 
 local old = playerGui:FindFirstChild("DEADLOCKED_HUB_GUI")
-if old then old:Destroy() end
+
+if old then
+    old:Destroy()
+end
 
 --==================================================
 -- STATE
 --==================================================
 
 local detecting = false
+
 local previous = {}
 local diagnosticSeen = {}
 local processed = {}
@@ -59,6 +65,7 @@ gui.DisplayOrder = 9999
 gui.Parent = playerGui
 
 local main = Instance.new("Frame")
+main.Name = "Main"
 main.Size = UDim2.fromOffset(245, 405)
 main.Position = UDim2.new(0.5, -122, 0.5, -202)
 main.BackgroundColor3 = Color3.fromRGB(17, 17, 22)
@@ -84,7 +91,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -12, 1, 0)
 title.Position = UDim2.fromOffset(8, 0)
 title.BackgroundTransparency = 1
-title.Text = "DEADLOCKED HUB v2.6"
+title.Text = "DEADLOCKED HUB v2.7"
 title.TextColor3 = Color3.new(1, 1, 1)
 title.Font = Enum.Font.GothamBlack
 title.TextSize = 13
@@ -120,7 +127,9 @@ local function makeButton(text, y, color)
 end
 
 local detectButton = makeButton(
-    "DETECT: OFF", 61, Color3.fromRGB(125, 30, 40)
+    "DETECT: OFF",
+    61,
+    Color3.fromRGB(125, 30, 40)
 )
 
 local status = Instance.new("TextLabel")
@@ -145,10 +154,19 @@ outputTitle.TextSize = 11
 outputTitle.TextXAlignment = Enum.TextXAlignment.Left
 outputTitle.Parent = main
 
+local outputFrame = Instance.new("ScrollingFrame")
+outputFrame.Size = UDim2.new(1, -16, 0, 190)
+outputFrame.Position = UDim2.fromOffset(8, 156)
+outputFrame.BackgroundColor3 = Color3.fromRGB(27, 27, 33)
+outputFrame.BorderSizePixel = 0
+outputFrame.ScrollBarThickness = 3
+outputFrame.CanvasSize = UDim2.new()
+outputFrame.Parent = main
+
 local output = Instance.new("TextBox")
-output.Size = UDim2.new(1, -16, 0, 190)
-output.Position = UDim2.fromOffset(8, 156)
-output.BackgroundColor3 = Color3.fromRGB(27, 27, 33)
+output.Size = UDim2.new(1, -10, 0, 180)
+output.Position = UDim2.fromOffset(5, 5)
+output.BackgroundTransparency = 1
 output.TextColor3 = Color3.new(1, 1, 1)
 output.PlaceholderText = "Discovery results appear here..."
 output.Text = ""
@@ -159,11 +177,40 @@ output.Font = Enum.Font.Code
 output.TextSize = 10
 output.MultiLine = true
 output.ClearTextOnFocus = false
-output.Parent = main
+output.Parent = outputFrame
 
 local clearButton = makeButton(
-    "CLEAR LOG", 356, Color3.fromRGB(85, 30, 35)
+    "CLEAR LOG",
+    356,
+    Color3.fromRGB(85, 30, 35)
 )
+
+--==================================================
+-- LOGGING
+--==================================================
+
+local function log(message)
+    output.Text ..= message .. "\n"
+
+    task.defer(function()
+        local height = math.max(
+            180,
+            output.TextBounds.Y + 20
+        )
+
+        output.Size = UDim2.new(1, -10, 0, height)
+        outputFrame.CanvasSize = UDim2.fromOffset(0, height + 10)
+
+        outputFrame.CanvasPosition = Vector2.new(
+            0,
+            math.max(
+                0,
+                outputFrame.AbsoluteCanvasSize.Y -
+                outputFrame.AbsoluteSize.Y
+            )
+        )
+    end)
+end
 
 --==================================================
 -- DRAG WINDOW
@@ -206,15 +253,7 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 
 --==================================================
--- LOGGING
---==================================================
-
-local function log(message)
-    output.Text ..= message .. "\n"
-end
-
---==================================================
--- VISUAL FILTERS
+-- VISUAL DIAGNOSTICS
 --==================================================
 
 local function closeColor(a, b)
@@ -224,27 +263,39 @@ local function closeColor(a, b)
 end
 
 local function visualMatch(obj)
-    if REQUIRE_WHITE_TEXT then
-        if not closeColor(obj.TextColor3, Color3.new(1, 1, 1)) then
-            return false
-        end
+    local whiteMatch = closeColor(
+        obj.TextColor3,
+        Color3.new(1, 1, 1)
+    )
+
+    local blackMatch = closeColor(
+        obj.TextStrokeColor3,
+        Color3.new(0, 0, 0)
+    )
+
+    local textVisible =
+        obj.TextTransparency <= MAX_TEXT_TRANSPARENCY
+
+    local outlineVisible =
+        obj.TextStrokeTransparency <= MAX_STROKE_TRANSPARENCY
+
+    local visual = true
+
+    if REQUIRE_WHITE_TEXT and not whiteMatch then
+        visual = false
     end
 
-    if REQUIRE_BLACK_OUTLINE then
-        if not closeColor(obj.TextStrokeColor3, Color3.new(0, 0, 0)) then
-            return false
-        end
-
-        if obj.TextStrokeTransparency > MAX_STROKE_TRANSPARENCY then
-            return false
-        end
+    if REQUIRE_BLACK_OUTLINE
+        and (not blackMatch or not outlineVisible) then
+        visual = false
     end
 
-    if obj.TextTransparency > MAX_TEXT_TRANSPARENCY then
-        return false
+    if not textVisible then
+        visual = false
     end
 
-    return true
+    return visual, whiteMatch, blackMatch,
+        textVisible, outlineVisible
 end
 
 --==================================================
@@ -279,7 +330,10 @@ end
 
 local function inAnnouncementArea(obj)
     local camera = workspace.CurrentCamera
-    if not camera then return false end
+
+    if not camera then
+        return false
+    end
 
     local viewport = camera.ViewportSize
 
@@ -300,7 +354,7 @@ local function inAnnouncementArea(obj)
 end
 
 --==================================================
--- CODE CANDIDATES
+-- CANDIDATE GENERATION
 --==================================================
 
 local function generateCandidates(text)
@@ -332,8 +386,13 @@ end
 local function processAnnouncement(text)
     local cleaned = text:gsub("%s+", " "):match("^%s*(.-)%s*$")
 
-    if cleaned == "" then return end
-    if processed[cleaned] then return end
+    if cleaned == "" then
+        return
+    end
+
+    if processed[cleaned] then
+        return
+    end
 
     processed[cleaned] = true
 
@@ -348,11 +407,33 @@ local function processAnnouncement(text)
 
     local key = table.concat(candidates, "|")
 
-    if generated[key] then return end
+    if generated[key] then
+        return
+    end
+
     generated[key] = true
 
     for _, candidate in ipairs(candidates) do
         log("[CANDIDATE] " .. candidate)
+    end
+end
+
+--==================================================
+-- BASELINE
+--==================================================
+
+local function initializeBaseline()
+    table.clear(previous)
+
+    for _, obj in ipairs(playerGui:GetDescendants()) do
+        if obj:IsA("TextLabel")
+            or obj:IsA("TextButton")
+            or obj:IsA("TextBox") then
+
+            if not obj:IsDescendantOf(gui) then
+                previous[obj] = obj.Text
+            end
+        end
     end
 end
 
@@ -364,91 +445,116 @@ local function scanAnnouncements()
     local stats = {
         scanned = 0,
         visible = 0,
-        visual = 0,
-        position = 0,
+        visualFail = 0,
+        positionFail = 0,
         accepted = 0,
         hidden = 0
     }
 
     for _, obj in ipairs(playerGui:GetDescendants()) do
-
-        if obj:IsA("TextLabel")
-            or obj:IsA("TextButton")
-            or obj:IsA("TextBox") then
-
-            if obj:IsDescendantOf(gui) then
-                continue
-            end
-
-            local text = obj.Text
-
-            if not text or text:gsub("%s", "") == "" then
-                continue
-            end
-
-            stats.scanned += 1
-
-            local visible = isVisible(obj)
-            local visual = visualMatch(obj)
-            local position = inAnnouncementArea(obj)
-
-            if not visible then
-                stats.hidden += 1
-
-            else
-                stats.visible += 1
-
-                if not visual then
-                    stats.visual += 1
-                end
-
-                if not position then
-                    stats.position += 1
-                end
-
-                -- Diagnostic output: log each object once,
-                -- even when a filter rejects it.
-                local objectKey = tostring(obj)
-
-                if not diagnosticSeen[objectKey] then
-                    diagnosticSeen[objectKey] = true
-
-                    log(
-                        "[DISCOVERED] " ..
-                        obj.ClassName ..
-                        " | " ..
-                        string.sub(text, 1, 70)
-                    )
-
-                    log(
-                        "  Visual: " .. tostring(visual) ..
-                        " | Position: " .. tostring(position)
-                    )
-                end
-
-                -- Actual detection requires visibility,
-                -- visual signature and position.
-                if visual and position then
-                    stats.accepted += 1
-
-                    local oldText = previous[obj]
-
-                    if oldText ~= text then
-                        processAnnouncement(text)
-                    end
-                end
-            end
-
-            previous[obj] = text
+        if obj:IsDescendantOf(gui) then
+            continue
         end
+
+        if not (
+            obj:IsA("TextLabel")
+            or obj:IsA("TextButton")
+            or obj:IsA("TextBox")
+        ) then
+            continue
+        end
+
+        local text = obj.Text
+
+        if not text or text:gsub("%s", "") == "" then
+            continue
+        end
+
+        stats.scanned += 1
+
+        local visible = isVisible(obj)
+
+        if not visible then
+            stats.hidden += 1
+            previous[obj] = text
+            continue
+        end
+
+        stats.visible += 1
+
+        local visual, whiteMatch, blackMatch,
+            textVisible, outlineVisible = visualMatch(obj)
+
+        local position = inAnnouncementArea(obj)
+
+        if not visual then
+            stats.visualFail += 1
+        end
+
+        if not position then
+            stats.positionFail += 1
+        end
+
+        -- Diagnostic output for each object once.
+        if not diagnosticSeen[obj] then
+            diagnosticSeen[obj] = true
+
+            local pos = obj.AbsolutePosition
+
+            log(
+                "[DISCOVERED] " ..
+                obj.ClassName ..
+                " | " ..
+                string.sub(text, 1, 70)
+            )
+
+            log(
+                "  Visual: " .. tostring(visual) ..
+                " | Position: " .. tostring(position)
+            )
+
+            log(
+                "  White: " .. tostring(whiteMatch) ..
+                " | Black outline: " .. tostring(blackMatch)
+            )
+
+            log(
+                "  Text visible: " .. tostring(textVisible) ..
+                " | Outline visible: " .. tostring(outlineVisible)
+            )
+
+            log(
+                string.format(
+                    "  Coordinates: %.3f, %.3f",
+                    pos.X,
+                    pos.Y
+                )
+            )
+        end
+
+        -- IMPORTANT:
+        -- Visual and position are diagnostic only.
+        -- They do not reject visible text anymore.
+
+        local oldText = previous[obj]
+
+        if oldText ~= text then
+            stats.accepted += 1
+
+            log("[ACCEPTED] " .. string.sub(text, 1, 100))
+
+            processAnnouncement(text)
+        end
+
+        previous[obj] = text
     end
 
     status.Text = string.format(
         "Scanned:%d Visible:%d Visual fail:%d Position fail:%d Accepted:%d",
         stats.scanned,
         stats.visible,
-        stats.visual,
-        stats.position,
+        stats.visualFail,
+        stats.positionFail,
         stats.accepted
     )
 end
@@ -461,20 +567,29 @@ detectButton.Activated:Connect(function()
     detecting = not detecting
 
     if detecting then
-        table.clear(previous)
+        initializeBaseline()
+
         table.clear(diagnosticSeen)
         table.clear(processed)
         table.clear(generated)
 
         detectButton.Text = "DETECT: ON"
-        detectButton.BackgroundColor3 = Color3.fromRGB(25, 115, 65)
+        detectButton.BackgroundColor3 =
+            Color3.fromRGB(25, 115, 65)
 
-        status.Text = "Scanning all visible text objects..."
+        status.Text = "Scanning for new text changes..."
+
+        log("[SYSTEM] Detection enabled")
+        log("[SYSTEM] Existing text ignored by baseline")
+
     else
         detectButton.Text = "DETECT: OFF"
-        detectButton.BackgroundColor3 = Color3.fromRGB(125, 30, 40)
+        detectButton.BackgroundColor3 =
+            Color3.fromRGB(125, 30, 40)
 
         status.Text = "Detection stopped"
+
+        log("[SYSTEM] Detection disabled")
     end
 end)
 
